@@ -37,7 +37,7 @@ service cloud.firestore {
     // 제한 없이 열어두되 쓸 수 있는 필드는 제한한다 (ClassManager 원본과 동일한 구조).
     match /classes/{classId}/examBoard/{doc} {
       allow read: if true;
-      allow write: if request.resource.data.keys().hasOnly(['title', 'date', 'groups', 'schedule', 'timeTable', 'trackLegend', 'passwordHash']);
+      allow write: if request.resource.data.keys().hasOnly(['title', 'date', 'groups', 'schedule', 'timeTable', 'trackLegend', 'passwordHash', 'classMove', 'dailySchedule']);
     }
     match /classes/{classId}/stats/{doc} {
       allow read: if true;
@@ -53,7 +53,15 @@ service cloud.firestore {
       allow delete: if isClassTeacher(classId);
     }
     match /classes/{classId}/wallPosts/{doc}      { allow read: if resource.data.isPrivate == false || isClassTeacher(classId); allow create: if request.auth != null && request.resource.data.authorEmail == request.auth.token.email; allow update, delete: if isClassTeacher(classId) || (request.auth != null && request.auth.token.email == resource.data.authorEmail); }
-    match /classes/{classId}/attendance/{doc}     { allow read, create: if true; allow update, delete: if isClassTeacher(classId); }
+    match /classes/{classId}/attendance/{doc} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['studentId', 'studentName', 'studentNumber', 'date', 'checkedInAt', 'distanceM'])
+        && request.resource.data.studentId is string && request.resource.data.studentId.size() <= 100
+        && request.resource.data.studentName is string && request.resource.data.studentName.size() <= 50
+        && request.resource.data.date is string && request.resource.data.date.size() <= 20
+        && request.resource.data.checkedInAt is number;
+      allow update, delete: if isClassTeacher(classId);
+    }
     // 학생은 로그인 없이 쓰는 앱이라 "본인 토큰만" 같은 신원 기반 제한을 걸 수 없다 — create·update는
     // 누구나 등록할 수 있게 열어두되, 등록하는 값이 최소한 문자열인지 형태 검증만 추가한다(완전한
     // 보안은 아니지만 쓰레기 데이터 주입은 막는다). delete도 열어두는 이유: 학생이 알림을 끄면
@@ -66,7 +74,16 @@ service cloud.firestore {
         (!('name' in request.resource.data) || request.resource.data.name is string);
       allow delete: if true;
     }
-    match /classes/{classId}/tetrisScores/{doc}   { allow read, create: if true; allow update, delete: if isClassTeacher(classId); }
+    match /classes/{classId}/tetrisScores/{doc} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['name', 'score', 'stage', 'lines', 'createdAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 20
+        && request.resource.data.score is number && request.resource.data.score >= 0
+        && (!('stage' in request.resource.data) || request.resource.data.stage is number)
+        && (!('lines' in request.resource.data) || request.resource.data.lines is number)
+        && (!('createdAt' in request.resource.data) || request.resource.data.createdAt is number);
+      allow update, delete: if isClassTeacher(classId);
+    }
     match /classes/{classId}/counselingSlots/{doc} { allow read, write: if isClassTeacher(classId); }
     match /classes/{classId}/liveNotes/{doc}      { allow read, write: if isClassTeacher(classId); }
     match /classes/{classId}/tasks/{doc}          { allow read, write: if isClassTeacher(classId); }
